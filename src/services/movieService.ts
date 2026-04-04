@@ -1,21 +1,24 @@
 import axios from "axios";
 import type { Movie } from "../types/movie";
 
-interface GetMovieRes {
+export interface MovieHttpResponse {
     results: Movie[];
+    total_pages: number;
 }
 
-export default async function fetchMovies(queryValue: string): Promise<Movie[]> {
-    const response = await axios.get<GetMovieRes>(`https://api.themoviedb.org/3/search/movie`, {
-        params: {
-            query: queryValue,
-        },
-        headers: {
-            Authorization: `Bearer ${import.meta.env.VITE_TMDB_TOKEN}`,
-        },
-    }
-    );
+const API_URL = "https://api.themoviedb.org/3/search/movie";
 
-    return response.data.results;
-    
+export async function fetchMovies (queryValue:string, page:number): Promise<MovieHttpResponse> {
+    const token = import.meta.env.VITE_TMDB_TOKEN;
+
+    const config = {
+        params: { query: queryValue, page },
+        headers: {
+            Authorization: `Bearer ${token}`,
+        },
+    };
+
+    const response = await axios.get<MovieHttpResponse>(API_URL, config)
+
+    return response.data;
 }

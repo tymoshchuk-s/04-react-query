@@ -1,68 +1,68 @@
-import styles from './App.module.css'
-import SearchBar from '../SearchBar/SearchBar'
-import MovieGrid from '../MovieGrid/MovieGrid'
-import Loader from '../Loader/Loader'
-import ErrorMessage from '../ErrorMessage/ErrorMessage'
+import styles from './App.module.css';
+import { useEffect, useState } from 'react';
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import SearchBar from '../SearchBar/SearchBar';
+import MovieGrid from '../MovieGrid/MovieGrid';
+import Loader from '../Loader/Loader';
+import ErrorMessage from '../ErrorMessage/ErrorMessage';
+import MovieModal from '../MovieModal/MovieModal';
+import { fetchMovies, MovieHttpResponse } from '../../services/movieService';
+import { Movie } from '../../types/movie';
 import toast, { Toaster } from 'react-hot-toast';
-import fetchMovies from '../../services/movieService';
-import { useState } from 'react';
-import type { Movie } from '../../types/movie';
-import MovieModal from '../MovieModal/MovieModal'
+import Pagination from "../Pagination/Pagination";
 
 export default function App() {
 
-    const [movies, setMovies] = useState<Movie[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
-    const [isError, setIsError] = useState('');
+    const [query, setQuery] = useState('');
+    const [page, setPage] = useState(1);
     const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
 
+    const { data, isLoading, isError, isSuccess, isFetching, error } = useQuery<MovieHttpResponse>({
+        queryKey: ['movies', query, page],
+        queryFn: () => fetchMovies(query, page),
+        enabled: query !== '',
+        placeholderData: keepPreviousData,        
+    });
 
-    const handleSearch = async (queryValue: string) => {
-        if (!queryValue) return;
-        
-        try {
-            setIsLoading(true);
-             setMovies([]);
-            setIsError('');
-            const result = await fetchMovies(queryValue);
-            
-            if (result.length === 0) {
-                toast('No movies found for your request.', {
-                duration: 4000,
-                position: 'top-center',
-                icon: '⚠️'
-            });
-            }
-            setMovies(result)
-        } catch (error) {
-            if (error instanceof Error) {
-                setIsError(error.message);
-            } else {
-                toast.error("Failed to fetch movies. Try again later.");
-            }
-        } finally {
-            setIsLoading(false)
-        }
+    useEffect(() => {
+    if (isError && error instanceof Error) {
+      toast.error(error.message);
     }
+
+    if (isSuccess && !isFetching && data.results.length === 0) {
+      toast.error(`No movies found for "${query}".`);
+    }
+  }, [data, error, isError, isSuccess, isFetching, query]);
+
+    const handleSearch = (newQuery: string) => {
+    setQuery(newQuery);
+    setPage(1);
+    setSelectedMovie(null);
+    };
+
+    const openModal = (movie: Movie) => setSelectedMovie(movie);
+    const closeModal = () => setSelectedMovie(null);
+
+    const movies = data?.results ?? [];
+    const totalPages = data?.total_pages ?? 0;
 
     return (
         <div className={styles.app}>
-            <SearchBar onSubmit={handleSearch} />
-            <Toaster position="top-center" />
+            <SearchBar onSubmit={ handleSearch } />
+        {totalPages > 1 && (
+          <Pagination
+          pageCount={totalPages}
+          currentPage={page}
+          onPageChange={setPage}
+          />
+        )}
             {isLoading && <Loader/>}
-            {isError && <ErrorMessage message={isError}/>}
-            <MovieGrid
-                movies={movies}
-                onSelect={(movie) => {
-                    setSelectedMovie(movie);
-                }}
-            />
+            {isError && error && <ErrorMessage message={error.message}/>}
+            {movies.length > 0 && <MovieGrid movies={movies} onSelect={openModal}/>}
             {selectedMovie && (
-                <MovieModal
-                    movie={selectedMovie}
-                    onClose={() => setSelectedMovie(null)}
-                />
+                <MovieModal movie={selectedMovie} onClose={closeModal} />
             )}
+            <Toaster position="top-center" />
         </div>
     );
 }   
